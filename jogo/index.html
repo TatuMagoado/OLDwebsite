@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab Rat Dodge — Perspectiva Sala.jpeg v2 (Calibrável)</title>
+  <!-- Biblioteca do Supabase para Leaderboard Online (compatível com GitHub Pages) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* =========================================================================
+       ESTILOS GERAIS DA PÁGINA, CANVAS, HUD E OVERLAY DE GAME OVER
+       ========================================================================= */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #050706;
+      color: #e2e8f0;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 10px;
+      user-select: none;
+    }
+
+    .game-wrapper {
+      position: relative;
+      width: min(760px, 94vw, 84vh);
+      aspect-ratio: 1 / 1;
+      border: 2px solid #1e2d24;
+      overflow: hidden;
+      background: #000000;
+      box-shadow: 0 22px 65px rgba(0, 0, 0, 0.95);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      background: #000000;
+    }
+
+    /* HUD discreto no topo da tela */
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      font-weight: 900;
+      font-size: 1.05rem;
+      text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+    }
+
+    .hud-score { color: #38bdf8; }
+    .hud-best  { color: #94a3b8; }
+
+    /* Barra de controles abaixo do jogo */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px;
+      font-size: 0.82rem;
+      color: #94a3b8;
+      background: #0b110d;
+      padding: 7px 16px;
+      border: 1px solid #1e2d24;
+    }
+
+    .controls-bar strong { color: #38bdf8; }
+
+    /* Overlay de Game Over + Top 5 Leaderboard */
+    .gameover-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 8, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 10;
+    }
+
+    .gameover-overlay.visible { display: flex; }
+
+    .gameover-layout {
+      display: flex;
+      gap: 20px;
+      align-items: stretch;
+      max-width: 780px;
+      width: 100%;
+    }
+
+    .gameover-card,
+    .leaderboard-card {
+      background: #0c1419;
+      border: 4px solid #000000;
+      outline: 3px solid #0ea5e9;
+      padding: 20px 24px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.88);
+    }
+
+    .gameover-card {
+      flex: 1.05;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .leaderboard-card {
+      flex: 0.95;
+      outline-color: #7dd3fc;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gameover-card h2 {
+      font-size: 2rem;
+      letter-spacing: 0.08em;
+      color: #38bdf8;
+      text-shadow: 3px 3px 0 #000;
+    }
+
+    .gameover-stats {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .gameover-stats strong { color: #bae6fd; }
+
+    .record-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: #060b0f;
+      border: 2px solid #38bdf8;
+      padding: 12px 16px;
+      width: 100%;
+    }
+
+    .record-box.visible { display: flex; }
+
+    .record-title {
+      color: #7dd3fc;
+      font-size: 0.9rem;
+      font-weight: 900;
+    }
+
+    .initials-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .initials-input {
+      width: 112px;
+      background: #000000;
+      color: #38bdf8;
+      border: 3px solid #38bdf8;
+      padding: 6px 8px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 1.6rem;
+      font-weight: 900;
+      text-align: center;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      outline: none;
+    }
+
+    .initials-input:focus {
+      border-color: #bae6fd;
+      color: #ffffff;
+    }
+
+    .btn-save {
+      background: #0ea5e9;
+      color: #000000;
+      border: 3px solid #000000;
+      padding: 9px 14px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.92rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 3px 3px 0 #000;
+    }
+
+    .btn-save:hover { background: #38bdf8; }
+    .btn-save:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .record-status {
+      font-size: 0.8rem;
+      color: #7dd3fc;
+      min-height: 16px;
+    }
+
+    .btn-restart {
+      background: #38bdf8;
+      color: #000000;
+      border: 3px solid #000000;
+      padding: 10px 22px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.98rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 #000;
+      margin-top: 4px;
+    }
+
+    .btn-restart:hover:not(:disabled) { background: #7dd3fc; }
+    .btn-restart:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .leaderboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #1e3340;
+      padding-bottom: 8px;
+    }
+
+    .leaderboard-header h3 {
+      color: #7dd3fc;
+      font-size: 1.08rem;
+      letter-spacing: 0.08em;
+    }
+
+    .mode-badge {
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      border: 1px solid #475569;
+      color: #94a3b8;
+    }
+
+    .mode-badge.online {
+      border-color: #22c55e;
+      color: #4ade80;
+    }
+
+    .lb-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.94rem;
+    }
+
+    .lb-row {
+      display: grid;
+      grid-template-columns: 38px 70px 1fr;
+      align-items: center;
+      padding: 5px 10px;
+      background: rgba(0, 0, 0, 0.42);
+      border-left: 3px solid transparent;
+    }
+
+    .lb-row.rank-1 { border-left-color: #facc15; color: #fde047; }
+    .lb-row.rank-2 { border-left-color: #cbd5e1; color: #f1f5f9; }
+    .lb-row.rank-3 { border-left-color: #d97706; color: #fdba74; }
+    .lb-row.highlight {
+      background: rgba(56, 189, 248, 0.24);
+      border-left-color: #38bdf8;
+    }
+
+    .lb-rank { font-weight: 900; }
+    .lb-name { font-weight: 900; letter-spacing: 0.16em; }
+    .lb-time { text-align: right; font-weight: 900; color: #bae6fd; }
+
+    .lb-empty {
+      color: #94a3b8;
+      font-size: 0.86rem;
+      text-align: center;
+      padding: 24px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="800"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-score">TEMPO: <span id="hudTime">0.0s</span></div>
+      <div class="hud-best">RECORDE: <span id="hudBest">0.0s</span></div>
+    </div>
+
+    <div id="gameOverOverlay" class="gameover-overlay">
+      <div class="gameover-layout">
+        <div class="gameover-card">
+          <h2>GAME OVER</h2>
+          <div class="gameover-stats">
+            <span>Tempo: <strong id="finalTime">0.0s</strong></span>
+          </div>
+
+          <div id="recordBox" class="record-box">
+            <div class="record-title">NOVO TOP 5! DIGITE 3 LETRAS:</div>
+            <div class="initials-row">
+              <input
+                id="initialsInput"
+                class="initials-input"
+                type="text"
+                maxlength="3"
+                placeholder="AAA"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="saveScoreBtn" class="btn-save">SALVAR</button>
+            </div>
+            <div id="recordStatus" class="record-status"></div>
+          </div>
+
+          <button id="restartBtn" class="btn-restart">REINICIAR (ESPAÇO)</button>
+        </div>
+
+        <div class="leaderboard-card">
+          <div class="leaderboard-header">
+            <h3>TOP 5 LEADERBOARD</h3>
+            <span id="modeBadge" class="mode-badge">LOCAL</span>
+          </div>
+          <ul id="lbList" class="lb-list">
+            <li class="lb-empty">Carregando placar...</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <span><strong>WASD / Setas:</strong> Mover</span>
+    <span><strong>Espaço:</strong> Pular / Wall Jump (1x por pulo)</span>
+    <span><strong>Shift (chão):</strong> Agachar</span>
+    <span><strong>Shift (no ar):</strong> Descer rápido</span>
+    <span><strong>C:</strong> Grade de Calibração</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. GERENCIADOR DE IMAGENS PNG (SUBSTITUA AQUI PELAS SUAS ARTES FINAIS!)
+    // =========================================================================
+    // Como funciona:
+    // - Enquanto o caminho estiver vazio (''), o jogo desenha o placeholder
+    //   automático por código (Canvas 2D).
+    // - Assim que você criar seus arquivos PNG (ex: 'assets/cenario.png'),
+    //   basta preencher o caminho abaixo. O jogo carrega e desenha sua imagem
+    //   automaticamente no lugar do placeholder!
+    // =========================================================================
+    // CONFIGURAÇÃO DE IMAGENS E SPRITESHEETS (PNG)
+    // =========================================================================
+    // DICA DE ANIMAÇÃO (SPRITESHEET HORIZONTAL):
+    // - Se a imagem for estática (1 quadro), deixe frames: 1.
+    // - Se for animada, coloque os quadros lado a lado na mesma imagem PNG
+    //   e informe quantos quadros existem em `frames` e a velocidade em `fps`.
+    const ASSET_CONFIG = {
+      // [CENÁRIO FIXO] 2048 x 2048 px (deixe 'Sala.jpeg' na mesma pasta do HTML!)
+      roomBackground:  { src: 'Sala.jpeg', frames: 1, fps: 1 },
+
+      // [PLAYER - RATINHO] Fundo transparente, olhando para a DIREITA
+      // Tamanho recomendado por quadro: 128 x 160 px (em pé/pulando) | 160 x 96 px (agachado)
+      playerIdle:      { src: 'Sprite.player.png', frames: 1, fps: 6 }, // Se frames: 1, usa "respiração" automática!
+      playerRun:       { src: '', frames: 1, fps: 12 },
+      playerCrouch:    { src: '', frames: 1, fps: 6 },
+      playerJump:      { src: '', frames: 1, fps: 8 },
+
+      // [OBSTÁCULOS - RAIOS ELÉTRICOS] Faixa horizontal transparente
+      // Tamanho recomendado por quadro: 512 x 64 px (ex: 4 frames = 2048 x 64 px)
+      electricArcLow:  { src: '', frames: 4, fps: 18 }, // Raio BAIXO (Azul — Pular)
+      electricArcHigh: { src: '', frames: 4, fps: 18 }  // Raio ALTO  (Roxo — Agachar / Wall Jump)
+    };
+
+    // [DETALHES ANIMADOS DO CENÁRIO] (ex: bolhas do tanque, LED da câmera, cientista anotando)
+    // Basta adicionar itens aqui com posição (x, y) na tela 960x660, tamanho (w, h), frames e fps!
+    const SCENE_ANIMATED_PROPS = [
+      // Exemplo pronto para quando você criar um PNG animado:
+      // { src: 'assets/bolhas_tanque.png', x: 140, y: 120, w: 64, h: 128, frames: 4, fps: 8 }
+    ];
+
+    const ASSETS = {};
+    for (const [key, cfg] of Object.entries(ASSET_CONFIG)) {
+      if (cfg.src) {
+        const img = new Image();
+        img.src = cfg.src;
+        ASSETS[key] = { img, frames: Math.max(1, cfg.frames || 1), fps: cfg.fps || 8 };
+      } else {
+        ASSETS[key] = null;
+      }
+    }
+
+    for (const prop of SCENE_ANIMATED_PROPS) {
+      if (prop.src) {
+        const img = new Image();
+        img.src = prop.src;
+        prop._img = img;
+      }
+    }
+
+    function isAssetReady(asset) {
+      return Boolean(asset && asset.img && asset.img.complete && asset.img.naturalWidth > 0);
+    }
+
+    /**
+     * Desenha um asset (imagem única ou spritesheet horizontal animado) no canvas.
+     */
+    function drawAnimatedAsset(asset, dx, dy, dw, dh, timeSec) {
+      const frameCount = asset.frames;
+      const frameIdx = frameCount > 1 ? Math.floor(timeSec * asset.fps) % frameCount : 0;
+      const fw = asset.img.naturalWidth / frameCount;
+      const fh = asset.img.naturalHeight;
+      ctx.drawImage(asset.img, frameIdx * fw, 0, fw, fh, dx, dy, dw, dh);
+    }
+
+    // =========================================================================
+    // 1. UTILITÁRIO DE FORMATAÇÃO DE TEMPO (SEGUNDOS -> MINUTOS APÓS 59.9s)
+    // =========================================================================
+    function formatTime(totalSeconds) {
+      const rounded = Math.round(Math.max(0, Number(totalSeconds)) * 10) / 10;
+      if (rounded < 60) return `${rounded.toFixed(1)}s`;
+      const mins = Math.floor(rounded / 60);
+      const secs = (rounded - mins * 60).toFixed(1).padStart(4, '0');
+      return `${mins}m ${secs}s`;
+    }
+
+    // =========================================================================
+    // 2. LEADERBOARD TOP 5 (SUPABASE ONLINE + FALLBACK LOCALSTORAGE)
+    // =========================================================================
+    const SUPABASE_URL = 'COLE_SUA_URL_AQUI';
+    const SUPABASE_ANON_KEY = 'COLE_SUA_ANON_KEY_AQUI';
+    const TABLE_NAME = 'leaderboard';
+
+    const isSupabaseConfigured =
+      SUPABASE_URL.startsWith('http') &&
+      SUPABASE_ANON_KEY.length > 20 &&
+      typeof window.supabase !== 'undefined';
+
+    const supabaseClient = isSupabaseConfigured
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    const LOCAL_STORAGE_KEY = 'fisheye_rat_dodge_top5_v1';
+    const MAX_LEADERBOARD = 5;
+
+    let topScores = [];
+    let scoreSubmitted = false;
+    let requiresInitials = false;
+    let lastHighlightedInitials = null;
+
+    const modeBadge = document.getElementById('modeBadge');
+    const lbList = document.getElementById('lbList');
+    const recordBox = document.getElementById('recordBox');
+    const initialsInput = document.getElementById('initialsInput');
+    const saveScoreBtn = document.getElementById('saveScoreBtn');
+    const recordStatus = document.getElementById('recordStatus');
+
+    if (isSupabaseConfigured) {
+      modeBadge.textContent = 'ONLINE';
+      modeBadge.classList.add('online');
+    }
+
+    async function fetchLeaderboard() {
+      if (supabaseClient) {
+        try {
+          const { data, error } = await supabaseClient
+            .from(TABLE_NAME)
+            .select('id, initials, time_sec')
+            .order('time_sec', { ascending: false })
+            .limit(MAX_LEADERBOARD);
+
+          if (!error && data) {
+            topScores = data;
+            return topScores;
+          }
+        } catch (err) {
+          console.error('Erro ao buscar leaderboard online:', err);
+        }
+      }
+
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        topScores = raw ? JSON.parse(raw) : [];
+      } catch {
+        topScores = [];
+      }
+      topScores.sort((a, b) => Number(b.time_sec) - Number(a.time_sec));
+      topScores = topScores.slice(0, MAX_LEADERBOARD);
+      return topScores;
+    }
+
+    // Só libera digitar as 3 letras se houver menos de 5 registros ou se bater o 5º colocado
+    function qualifiesForTop5(currentTime) {
+      const rounded = Number(currentTime.toFixed(1));
+      if (rounded <= 0) return false;
+      if (topScores.length < MAX_LEADERBOARD) return true;
+      const fifth = topScores[topScores.length - 1];
+      return rounded > Number(fifth.time_sec);
+    }
+
+    // Salva ou atualiza o recorde das 3 letras sem duplicar colocações
+    async function saveTimeToLeaderboard(rawInitials, currentTime) {
+      const clean = rawInitials.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+      if (clean.length < 3) {
+        recordStatus.textContent = 'Digite exatamente 3 letras ou números!';
+        return false;
+      }
+
+      const roundedTime = Number(currentTime.toFixed(1));
+      saveScoreBtn.disabled = true;
+      recordStatus.textContent = 'Salvando...';
+
+      if (supabaseClient) {
+        try {
+          const { data: existingList, error: fetchErr } = await supabaseClient
+            .from(TABLE_NAME)
+            .select('id, initials, time_sec')
+            .eq('initials', clean)
+            .limit(1);
+
+          if (fetchErr) throw fetchErr;
+          const existing = existingList && existingList.length > 0 ? existingList[0] : null;
+
+          if (existing) {
+            if (roundedTime > Number(existing.time_sec)) {
+              const { error: updateErr } = await supabaseClient
+                .from(TABLE_NAME)
+                .update({ time_sec: roundedTime })
+                .eq('id', existing.id);
+
+              if (updateErr) throw updateErr;
+              lastHighlightedInitials = clean;
+              await fetchLeaderboard();
+              renderLeaderboard();
+              recordStatus.textContent = `Recorde de ${clean} atualizado para ${formatTime(roundedTime)}!`;
+              return true;
+            } else {
+              lastHighlightedInitials = clean;
+              await fetchLeaderboard();
+              renderLeaderboard();
+              recordStatus.textContent = `${clean} já tem recorde maior (${formatTime(existing.time_sec)}).`;
+              return true;
+            }
+          } else {
+            const { error: insertErr } = await supabaseClient
+              .from(TABLE_NAME)
+              .insert([{ initials: clean, time_sec: roundedTime }]);
+
+            if (insertErr) throw insertErr;
+            lastHighlightedInitials = clean;
+            await fetchLeaderboard();
+            renderLeaderboard();
+            recordStatus.textContent = `${clean} registrado no Top 5!`;
+            return true;
+          }
+        } catch (err) {
+          console.error('Erro ao salvar no Supabase:', err);
+          recordStatus.textContent = 'Erro ao salvar online.';
+          saveScoreBtn.disabled = false;
+          return false;
+        }
+      } else {
+        const existingIdx = topScores.findIndex(e => e.initials === clean);
+        lastHighlightedInitials = clean;
+
+        if (existingIdx !== -1) {
+          const prevBest = Number(topScores[existingIdx].time_sec);
+          if (roundedTime > prevBest) {
+            topScores[existingIdx].time_sec = roundedTime;
+            recordStatus.textContent = `Recorde de ${clean} atualizado para ${formatTime(roundedTime)}!`;
+          } else {
+            recordStatus.textContent = `${clean} já tem recorde maior (${formatTime(prevBest)}).`;
+          }
+        } else {
+          topScores.push({ id: 'loc_' + Date.now(), initials: clean, time_sec: roundedTime });
+          recordStatus.textContent = `${clean} salvo no Top 5 local!`;
+        }
+
+        topScores.sort((a, b) => Number(b.time_sec) - Number(a.time_sec));
+        topScores = topScores.slice(0, MAX_LEADERBOARD);
+        try { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(topScores)); } catch {}
+        renderLeaderboard();
+        return true;
+      }
+    }
+
+    function renderLeaderboard() {
+      lbList.innerHTML = '';
+      if (!topScores.length) {
+        lbList.innerHTML = '<li class="lb-empty">Nenhum recorde ainda.<br/>Seja o primeiro!</li>';
+        return;
+      }
+
+      topScores.forEach((entry, idx) => {
+        const li = document.createElement('li');
+        li.className = 'lb-row';
+        if (idx === 0) li.classList.add('rank-1');
+        else if (idx === 1) li.classList.add('rank-2');
+        else if (idx === 2) li.classList.add('rank-3');
+        if (lastHighlightedInitials && entry.initials === lastHighlightedInitials) {
+          li.classList.add('highlight');
+        }
+        li.innerHTML = `
+          <span class="lb-rank">#${idx + 1}</span>
+          <span class="lb-name">${entry.initials}</span>
+          <span class="lb-time">${formatTime(entry.time_sec)}</span>
+        `;
+        lbList.appendChild(li);
+      });
+
+      if (topScores[0] && Number(topScores[0].time_sec) > bestTime) {
+        bestTime = Number(topScores[0].time_sec);
+        updateHud();
+      }
+    }
+
+    initialsInput.addEventListener('input', () => {
+      initialsInput.value = initialsInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+    });
+
+    initialsInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !scoreSubmitted) {
+        e.preventDefault();
+        handleSaveClick();
+      }
+      e.stopPropagation();
+    });
+
+    async function handleSaveClick() {
+      if (scoreSubmitted) return;
+      const ok = await saveTimeToLeaderboard(initialsInput.value, elapsedTime);
+      if (ok) {
+        scoreSubmitted = true;
+        requiresInitials = false;
+        initialsInput.disabled = true;
+        saveScoreBtn.disabled = true;
+        restartBtn.disabled = false;
+      }
+    }
+
+    saveScoreBtn.addEventListener('click', handleSaveClick);
+
+    // =========================================================================
+    // 3. CONFIGURAÇÃO DO CANVAS E CÂMERA 3D OLHO DE PEIXE (EQUIDISTANT FISHEYE)
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudTime = document.getElementById('hudTime');
+    const hudBest = document.getElementById('hudBest');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const finalTime = document.getElementById('finalTime');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // Dimensões lógicas da sala em coordenadas 3D (alinhadas à grade 6x6 de Sala.jpeg)
+    const ROOM_W = 420;
+    const ROOM_D = 420;
+    const HALF_W = ROOM_W / 2;
+    const HALF_D = ROOM_D / 2;
+    const WALL_H = 340;
+
+    // =========================================================================
+    // AJUSTE FINO DA PERSPECTIVA (EDITE AQUI PARA ENCAIXAR 100% NA SUA IMAGEM!)
+    // Aperte a tecla 'C' no jogo para ver a grade de calibração por cima da foto.
+    // =========================================================================
+    const PERSPECTIVE_CALIBRATION = {
+      // Posição da câmera 3D (canto superior frontal)
+      camX: 195.0,
+      camY: 320.0,
+      camZ: 195.0,
+
+      // Ponto para onde a câmera olha (altere ty para subir/descer a visão)
+      targetX: -25.0,
+      targetY: 34.0,
+      targetZ: -20.0,
+
+      // Lente Olho de Peixe:
+      focalMult: 0.588,   // Zoom geral da lente (maior = sala maior na tela)
+      kFisheye: -0.011,   // Curvatura extra nas bordas (negativo = achata, positivo = curva mais)
+      scaleX: 0.938,      // Estica/encolhe horizontalmente para bater os cantos esquerdo/direito
+      scaleY: 0.941,      // Estica/encolhe verticalmente para bater o canto traseiro/frontal
+      offsetX: 0.0100,    // Desloca tudo para esquerda (-) ou direita (+) em % da tela
+      offsetY: 0.002      // Desloca tudo para cima (-) ou baixo (+) em % da tela
+    };
+
+    // Alturas exatas dos dois buracos horizontais na parede de Sala.jpeg:
+    const LOW_SLOT  = { yBot: 14, yTop: 28 }; // Buraco inferior -> Raio Azul (PULAR)
+    const HIGH_SLOT = { yBot: 48, yTop: 64 }; // Buraco superior -> Raio Roxo (AGACHAR / WALL JUMP)
+
+    let showCalibrationGrid = false; // Alterna com a tecla 'C'
+
+    const cam = {
+      x: PERSPECTIVE_CALIBRATION.camX,
+      y: PERSPECTIVE_CALIBRATION.camY,
+      z: PERSPECTIVE_CALIBRATION.camZ,
+      tx: PERSPECTIVE_CALIBRATION.targetX,
+      ty: PERSPECTIVE_CALIBRATION.targetY,
+      tz: PERSPECTIVE_CALIBRATION.targetZ,
+      focal: W * PERSPECTIVE_CALIBRATION.focalMult
+    };
+
+    // Vetores base da câmera (usados para projeção 3D e para alinhar WASD à tela)
+    const camBasis = (() => {
+      let fx = cam.tx - cam.x;
+      let fy = cam.ty - cam.y;
+      let fz = cam.tz - cam.z;
+      const flen = Math.hypot(fx, fy, fz);
+      fx /= flen; fy /= flen; fz /= flen;
+
+      let rx = -fz;
+      let ry = 0;
+      let rz = fx;
+      const rlen = Math.hypot(rx, rz);
+      rx /= rlen; rz /= rlen;
+
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+
+      const flatFLen = Math.hypot(fx, fz);
+      const screenUpX = fx / flatFLen;
+      const screenUpZ = fz / flatFLen;
+      const screenRightX = rx;
+      const screenRightZ = rz;
+
+      return { fx, fy, fz, rx, ry, rz, ux, uy, uz, screenUpX, screenUpZ, screenRightX, screenRightZ };
+    })();
+
+    /**
+     * Projeta um ponto 3D do mundo (wx, wy, wz) para coordenadas 2D da tela (x, y)
+     * com lente Olho de Peixe calibrável (PERSPECTIVE_CALIBRATION).
+     */
+    function project(wx, wy, wz) {
+      const dx = wx - cam.x;
+      const dy = wy - cam.y;
+      const dz = wz - cam.z;
+
+      const cx = dx * camBasis.rx + dy * camBasis.ry + dz * camBasis.rz;
+      const cy = dx * camBasis.ux + dy * camBasis.uy + dz * camBasis.uz;
+      const cz = dx * camBasis.fx + dy * camBasis.fy + dz * camBasis.fz;
+
+      const rho = Math.hypot(cx, cy);
+      const theta = Math.atan2(rho, cz);
+      const rScreen = cam.focal * (theta + PERSPECTIVE_CALIBRATION.kFisheye * theta * theta * theta);
+
+      const centerX = W * (0.5 + PERSPECTIVE_CALIBRATION.offsetX);
+      const centerY = H * (0.5 + PERSPECTIVE_CALIBRATION.offsetY);
+
+      let sx = centerX;
+      let sy = centerY;
+      if (rho > 1e-6) {
+        sx = centerX + (cx / rho) * rScreen * PERSPECTIVE_CALIBRATION.scaleX;
+        sy = centerY - (cy / rho) * rScreen * PERSPECTIVE_CALIBRATION.scaleY;
+      }
+
+      const dist = Math.hypot(dx, dy, dz);
+      const scale = (cam.focal * PERSPECTIVE_CALIBRATION.scaleX) / Math.max(40, dist);
+      return { x: sx, y: sy, scale, depth: dist };
+    }
+
+    // =========================================================================
+    // 4. ESTADO DO JOGO, PISO QUE CAI (6x6) E DADOS DO PLAYER (RATINHO)
+    // =========================================================================
+    let gameState = 'playing'; // 'playing' | 'falling' | 'gameover'
+    let elapsedTime = 0;
+    let bestTime = 0;
+    let screenShake = 0;
+    let waveTimer = 1.4;
+
+    // --- Grade 6x6 de quadradinhos do chão que caem e voltam ---
+    const GRID_N = 6;
+    const TILE_W = ROOM_W / GRID_N;
+    const TILE_D = ROOM_D / GRID_N;
+    const floorTiles = [];
+    let tileDropTimer = 5.0;
+
+    function initFloorTiles() {
+      floorTiles.length = 0;
+      for (let gx = 0; gx < GRID_N; gx++) {
+        for (let gz = 0; gz < GRID_N; gz++) {
+          floorTiles.push({
+            gx, gz,
+            xMin: -HALF_W + gx * TILE_W,
+            xMax: -HALF_W + (gx + 1) * TILE_W,
+            zMin: -HALF_D + gz * TILE_D,
+            zMax: -HALF_D + (gz + 1) * TILE_D,
+            state: 'solid', // 'solid' | 'warning' | 'falling' | 'gone' | 'rising'
+            timer: 0,
+            dropY: 0
+          });
+        }
+      }
+    }
+
+    function getTileAt(wx, wz) {
+      const gx = Math.floor((wx + HALF_W) / TILE_W);
+      const gz = Math.floor((wz + HALF_D) / TILE_D);
+      if (gx < 0 || gx >= GRID_N || gz < 0 || gz >= GRID_N) return null;
+      return floorTiles[gx * GRID_N + gz];
+    }
+
+    function isFloorSolidAt(wx, wz) {
+      const tile = getTileAt(wx, wz);
+      if (!tile) return false;
+      return tile.state === 'solid' || tile.state === 'warning' || (tile.state === 'rising' && tile.dropY > -12);
+    }
+
+    function updateFloorTiles(dt) {
+      if (elapsedTime >= 5.0) {
+        const diff = Math.min(1, (elapsedTime - 5.0) / 55);
+        const maxHoles = Math.min(22, Math.floor(4 + diff * 18));
+        const holeTiles = floorTiles.filter(t => t.state === 'warning' || t.state === 'falling' || t.state === 'gone');
+
+        tileDropTimer -= dt;
+        if (tileDropTimer <= 0 && holeTiles.length < maxHoles) {
+          const solidTiles = floorTiles.filter(t => t.state === 'solid');
+          if (solidTiles.length > 10) {
+            let pick = null;
+            // 55% de chance de derrubar bloco vizinho para criar buracos maiores
+            if (holeTiles.length > 0 && Math.random() < 0.55) {
+              const adjacentSolid = solidTiles.filter(st =>
+                holeTiles.some(ht => Math.abs(st.gx - ht.gx) + Math.abs(st.gz - ht.gz) === 1)
+              );
+              if (adjacentSolid.length > 0) {
+                pick = adjacentSolid[Math.floor(Math.random() * adjacentSolid.length)];
+              }
+            }
+            if (!pick) {
+              pick = solidTiles[Math.floor(Math.random() * solidTiles.length)];
+            }
+            pick.state = 'warning';
+            pick.timer = 1.25;
+          }
+          const minInterval = Math.max(0.45, 1.45 - diff * 0.95);
+          const maxInterval = Math.max(0.90, 2.25 - diff * 1.25);
+          tileDropTimer = minInterval + Math.random() * (maxInterval - minInterval);
+        }
+      }
+
+      for (const t of floorTiles) {
+        if (t.state === 'warning') {
+          t.timer -= dt;
+          if (t.timer <= 0) {
+            t.state = 'falling';
+            t.dropY = 0;
+          }
+        } else if (t.state === 'falling') {
+          t.dropY -= 420 * dt;
+          if (t.dropY <= -140) {
+            t.state = 'gone';
+            t.timer = 14.0 + Math.random() * 12.0; // Demora bastante para voltar
+          }
+        } else if (t.state === 'gone') {
+          t.timer -= dt;
+          if (t.timer <= 0) {
+            t.state = 'rising';
+            t.dropY = -120;
+          }
+        } else if (t.state === 'rising') {
+          t.dropY += 220 * dt;
+          if (t.dropY >= 0) {
+            t.dropY = 0;
+            t.state = 'solid';
+          }
+        }
+      }
+    }
+
+    // --- Dados físicos e visuais do Player (Ratinho ampliado para melhor leitura!) ---
+    const player = {
+      x: 0,
+      y: 0,
+      z: 0,
+      vy: 0,
+      kickVx: 0,
+      kickVz: 0,
+      radius: 17,              // Raio de colisão horizontal
+      standHeight: 66,         // Altura em pé (bate no raio roxo que começa em y=48)
+      crouchHeight: 34,        // Altura agachado (passa limpo por baixo de y=48!)
+      speed: 235,
+      crouchSpeed: 165,
+      jumpForce: 540,
+      wallJumpForce: 575,
+      wallKickSpeed: 400,
+      wallSlideSpeed: -145,
+      gravity: 1650,
+      fastFallAccel: 3400,
+      fastFallMaxSpeed: -1050,
+
+      wallJumpsLeft: 1,        // Máximo 1 Wall Jump por pulo (recarrega ao tocar o chão)
+      onGround: true,
+      isCrouching: false,
+      isFastFalling: false,
+      didWallJump: false,
+      wallNormalX: 0,
+      wallNormalZ: 0,
+      wallJumpLockTimer: 0,
+      facing: 1,
+      isMoving: false,
+      animTime: 0
+    };
+
+    const hazards = []; // Lista de raios elétricos ativos na sala
+    const particles = [];
+
+    function resetGame() {
+      gameState = 'playing';
+      elapsedTime = 0;
+      screenShake = 0;
+      waveTimer = 1.4;
+      scoreSubmitted = false;
+      requiresInitials = false;
+      lastHighlightedInitials = null;
+      restartBtn.disabled = false;
+
+      player.x = 0;
+      player.y = 0;
+      player.z = 0;
+      player.vy = 0;
+      player.kickVx = 0;
+      player.kickVz = 0;
+      player.onGround = true;
+      player.isCrouching = false;
+      player.isFastFalling = false;
+      player.didWallJump = false;
+      player.wallJumpsLeft = 1;
+      player.wallNormalX = 0;
+      player.wallNormalZ = 0;
+      player.wallJumpLockTimer = 0;
+      player.facing = 1;
+      player.isMoving = false;
+      player.animTime = 0;
+
+      tileDropTimer = 5.0;
+      initFloorTiles();
+
+      hazards.length = 0;
+      particles.length = 0;
+
+      recordBox.classList.remove('visible');
+      initialsInput.value = '';
+      initialsInput.disabled = false;
+      saveScoreBtn.disabled = false;
+      recordStatus.textContent = '';
+
+      gameOverOverlay.classList.remove('visible');
+      updateHud();
+    }
+
+    async function triggerGameOver() {
+      if (gameState === 'gameover') return;
+      gameState = 'gameover';
+      if (elapsedTime > bestTime) bestTime = elapsedTime;
+
+      finalTime.textContent = formatTime(elapsedTime);
+      requiresInitials = true;
+      restartBtn.disabled = true;
+      gameOverOverlay.classList.add('visible');
+
+      lbList.innerHTML = '<li class="lb-empty">Atualizando placar...</li>';
+      await fetchLeaderboard();
+      renderLeaderboard();
+
+      if (qualifiesForTop5(elapsedTime)) {
+        requiresInitials = true;
+        restartBtn.disabled = true;
+        recordBox.classList.add('visible');
+        setTimeout(() => initialsInput.focus(), 60);
+      } else {
+        requiresInitials = false;
+        restartBtn.disabled = false;
+        recordBox.classList.remove('visible');
+      }
+    }
+
+    function updateHud() {
+      hudTime.textContent = formatTime(elapsedTime);
+      hudBest.textContent = formatTime(Math.max(bestTime, elapsedTime));
+    }
+
+    // =========================================================================
+    // 5. CONTROLES (WASD / SETAS + ESPAÇO PULO/WALL JUMP + SHIFT AGACHAR/FAST-FALL)
+    // =========================================================================
+    const keys = {};
+    let jumpBuffer = 0;
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement === initialsInput) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'c' && !keys['c']) {
+        showCalibrationGrid = !showCalibrationGrid;
+      }
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+        e.preventDefault();
+      }
+
+      if (gameState === 'gameover') {
+        // Tecla R desativada; só reinicia com Espaço/Enter se não precisar digitar as 3 letras
+        if (!requiresInitials && (key === ' ' || key === 'enter')) resetGame();
+        return;
+      }
+
+      if (key === ' ' && !keys[' ']) {
+        jumpBuffer = 0.14;
+      }
+
+      // Fast-fall só ativa se Shift for apertado enquanto o ratinho já está no ar
+      if (key === 'shift' && !keys['shift']) {
+        if (!player.onGround && gameState === 'playing') {
+          player.isFastFalling = true;
+        }
+      }
+
+      keys[key] = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    restartBtn.addEventListener('click', () => {
+      if (!requiresInitials) resetGame();
+    });
+
+    // =========================================================================
+    // 6. GERADOR E COLISÃO DOS RAIOS DE ELETRICIDADE (BAIXOS E ALTOS)
+    // =========================================================================
+    function getDifficulty() {
+      return Math.min(1, elapsedTime / 55);
+    }
+
+    function spawnElectricArc(axis, dir, type = 'low', delay = 0, speedMult = 1.0) {
+      const diff = getDifficulty();
+      const baseSpeed = (165 + diff * 130) * speedMult;
+
+      const halfSpan = axis === 'z' ? HALF_D : HALF_W;
+      const startPos = dir === 1 ? -halfSpan - 14 : halfSpan + 14;
+      const isHigh = (type === 'high');
+      const slot = isHigh ? HIGH_SLOT : LOW_SLOT;
+
+      hazards.push({
+        axis,
+        dir,
+        type,
+        pos: startPos,
+        speed: baseSpeed,
+        thickness: 7,
+        yBot: slot.yBot,
+        yTop: slot.yTop,
+        warnTimer: 0.68 + delay,
+        delayTimer: delay,
+        active: false
+      });
+    }
+
+    function pickHazardType() {
+      // ~26% de chance de vir na fenda alta (agachar / wall jump), ~74% na fenda baixa (pular)
+      return Math.random() < 0.26 ? 'high' : 'low';
+    }
+
+    function spawnWavePattern() {
+      const diff = getDifficulty();
+      const roll = Math.random();
+
+      if (elapsedTime < 5) {
+        const axis = Math.random() < 0.5 ? 'z' : 'x';
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        spawnElectricArc(axis, dir, pickHazardType(), 0, 0.92);
+      } else if (roll < 0.34) {
+        const axis = Math.random() < 0.5 ? 'x' : 'z';
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        spawnElectricArc(axis, dir, pickHazardType(), 0, 1.0);
+        spawnElectricArc(axis, dir, pickHazardType(), 0.68 - diff * 0.14, 1.0);
+      } else if (roll < 0.74) {
+        const dirX = Math.random() < 0.5 ? 1 : -1;
+        const dirZ = Math.random() < 0.5 ? 1 : -1;
+        spawnElectricArc('x', dirX, pickHazardType(), 0, 0.95);
+        spawnElectricArc('z', dirZ, pickHazardType(), 0.24, 0.95);
+      } else {
+        const axis = Math.random() < 0.5 ? 'x' : 'z';
+        spawnElectricArc(axis, 1, pickHazardType(), 0, 0.95);
+        spawnElectricArc(axis, -1, pickHazardType(), 0.34, 0.95);
+      }
+    }
+
+    function updateHazards(dt) {
+      const diff = getDifficulty();
+      waveTimer -= dt;
+      if (waveTimer <= 0) {
+        spawnWavePattern();
+        const minGap = 2.05 - diff * 0.8;
+        const maxGap = 2.85 - diff * 1.0;
+        waveTimer = minGap + Math.random() * (maxGap - minGap);
+      }
+
+      const playerBottom = player.y;
+      const playerTop = player.y + (player.isCrouching ? player.crouchHeight : player.standHeight);
+
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        const h = hazards[i];
+
+        if (h.delayTimer > 0) {
+          h.delayTimer -= dt;
+          continue;
+        }
+
+        if (h.warnTimer > 0) {
+          h.warnTimer -= dt;
+          if (h.warnTimer <= 0) h.active = true;
+          continue;
+        }
+
+        h.pos += h.dir * h.speed * dt;
+
+        if (gameState === 'playing') {
+          let verticalOverlap;
+          if (h.type === 'high' && !player.didWallJump) {
+            // Raio alto só pode ser evitado agachando (ou por cima usando Wall Jump)
+            verticalOverlap = (playerTop > h.yBot + 2);
+          } else {
+            verticalOverlap = (playerBottom < h.yTop - 2 && playerTop > h.yBot + 2);
+          }
+
+          if (verticalOverlap) {
+            const hitDist = player.radius * 0.54 + h.thickness;
+            const dist = h.axis === 'z'
+              ? Math.abs(player.z - h.pos)
+              : Math.abs(player.x - h.pos);
+
+            if (dist < hitDist) {
+              screenShake = 12;
+              spawnHitParticles(player.x, player.y + 20, player.z, h.type === 'high' ? '#c084fc' : '#38bdf8');
+              triggerGameOver();
+              return;
+            }
+          }
+        }
+
+        const halfSpan = h.axis === 'z' ? HALF_D : HALF_W;
+        const finished = (h.dir === 1 && h.pos > halfSpan + 22) || (h.dir === -1 && h.pos < -halfSpan - 22);
+        if (finished) hazards.splice(i, 1);
+      }
+    }
+
+    function spawnHitParticles(wx, wy, wz, primaryColor, count = 20) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 60 + Math.random() * 160;
+        particles.push({
+          x: wx, y: wy, z: wz,
+          vx: Math.cos(ang) * spd,
+          vy: 120 + Math.random() * 170,
+          vz: Math.sin(ang) * spd,
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+          size: 4 + Math.random() * 4,
+          color: i % 2 === 0 ? primaryColor : '#ffffff'
+        });
+      }
+    }
+
+    function spawnWallJumpParticles(wx, wy, wz) {
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 45 + Math.random() * 110;
+        particles.push({
+          x: wx, y: wy, z: wz,
+          vx: Math.cos(ang) * spd,
+          vy: 70 + Math.random() * 110,
+          vz: Math.sin(ang) * spd,
+          life: 0.28 + Math.random() * 0.2,
+          maxLife: 0.48,
+          size: 3 + Math.random() * 3,
+          color: i % 2 === 0 ? '#7dd3fc' : '#e2e8f0'
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. FÍSICA DO PLAYER (MOVIMENTO, PULO, WALL JUMP, AGACHAR E BURACOS)
+    // =========================================================================
+    function update(dt) {
+      if (screenShake > 0) screenShake = Math.max(0, screenShake - 38 * dt);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+        p.y += p.vy * dt;
+        p.vy -= 720 * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      if (gameState === 'gameover') return;
+
+      elapsedTime += dt;
+      updateHud();
+
+      if (jumpBuffer > 0) jumpBuffer = Math.max(0, jumpBuffer - dt);
+      if (player.wallJumpLockTimer > 0) player.wallJumpLockTimer = Math.max(0, player.wallJumpLockTimer - dt);
+
+      const holdingShift = Boolean(keys['shift']);
+      if (!holdingShift) {
+        player.isFastFalling = false;
+      }
+
+      updateFloorTiles(dt);
+
+      // Animação de queda caso o ratinho pise em um buraco
+      if (gameState === 'falling') {
+        player.vy -= player.gravity * dt;
+        player.y += player.vy * dt;
+        updateHazards(dt);
+        if (player.y < -150) {
+          triggerGameOver();
+        }
+        return;
+      }
+
+      player.isCrouching = holdingShift && player.onGround;
+
+      let inputRight = 0;
+      let inputUp = 0;
+      if (keys['arrowup'] || keys['w'])    inputUp += 1;
+      if (keys['arrowdown'] || keys['s'])  inputUp -= 1;
+      if (keys['arrowleft'] || keys['a'])  inputRight -= 1;
+      if (keys['arrowright'] || keys['d']) inputRight += 1;
+
+      player.isMoving = (inputRight !== 0 || inputUp !== 0);
+
+      if (player.isMoving && player.wallJumpLockTimer <= 0) {
+        const len = Math.hypot(inputRight, inputUp);
+        const normR = inputRight / len;
+        const normU = inputUp / len;
+
+        const moveX = normR * camBasis.screenRightX + normU * camBasis.screenUpX;
+        const moveZ = normR * camBasis.screenRightZ + normU * camBasis.screenUpZ;
+
+        if (inputRight !== 0) player.facing = inputRight > 0 ? 1 : -1;
+
+        const curSpeed = player.isCrouching ? player.crouchSpeed : player.speed;
+        player.x += moveX * curSpeed * dt;
+        player.z += moveZ * curSpeed * dt;
+
+        if (player.onGround) {
+          player.animTime += dt * (player.isCrouching ? 10 : 15);
+        }
+      } else if (!player.isMoving) {
+        player.animTime = 0;
+      }
+
+      // Impulso do Wall Jump
+      player.x += player.kickVx * dt;
+      player.z += player.kickVz * dt;
+      const kickDrag = Math.pow(0.06, dt);
+      player.kickVx *= kickDrag;
+      player.kickVz *= kickDrag;
+
+      // Colisão com as 4 paredes
+      const pad = player.radius + 4;
+      const minX = -HALF_W + pad;
+      const maxX =  HALF_W - pad;
+      const minZ = -HALF_D + pad;
+      const maxZ =  HALF_D - pad;
+
+      player.x = Math.max(minX, Math.min(maxX, player.x));
+      player.z = Math.max(minZ, Math.min(maxZ, player.z));
+
+      const wallMargin = 9;
+      player.wallNormalX = 0;
+      player.wallNormalZ = 0;
+      if (!player.onGround) {
+        if (player.x <= minX + wallMargin) player.wallNormalX = 1;
+        else if (player.x >= maxX - wallMargin) player.wallNormalX = -1;
+
+        if (player.z <= minZ + wallMargin) player.wallNormalZ = 1;
+        else if (player.z >= maxZ - wallMargin) player.wallNormalZ = -1;
+      }
+
+      const touchingWall = (player.wallNormalX !== 0 || player.wallNormalZ !== 0);
+
+      // Pulo normal ou Wall Jump (1x por pulo)
+      if (jumpBuffer > 0) {
+        if (player.onGround) {
+          player.vy = player.jumpForce;
+          player.onGround = false;
+          player.isCrouching = false;
+          player.isFastFalling = false;
+          player.didWallJump = false;
+          player.wallJumpsLeft = 1;
+          jumpBuffer = 0;
+        } else if (touchingWall && player.wallJumpsLeft > 0) {
+          let kx = player.wallNormalX;
+          let kz = player.wallNormalZ;
+          const kLen = Math.hypot(kx, kz) || 1;
+          kx /= kLen;
+          kz /= kLen;
+
+          player.vy = player.wallJumpForce;
+          player.kickVx = kx * player.wallKickSpeed;
+          player.kickVz = kz * player.wallKickSpeed;
+          player.x += kx * 10;
+          player.z += kz * 10;
+
+          const screenKickR = kx * camBasis.screenRightX + kz * camBasis.screenRightZ;
+          if (Math.abs(screenKickR) > 0.1) player.facing = screenKickR > 0 ? 1 : -1;
+
+          player.didWallJump = true;
+          player.isFastFalling = false;
+          player.wallJumpsLeft -= 1;
+          player.wallJumpLockTimer = 0.24;
+          jumpBuffer = 0;
+
+          spawnWallJumpParticles(
+            player.x - kx * player.radius,
+            player.y + 22,
+            player.z - kz * player.radius
+          );
+        }
+      }
+
+      // Gravidade + Fast-Fall + Wall Slide
+      if (player.isFastFalling) {
+        if (player.vy > -260) player.vy = -260;
+        player.vy = Math.max(player.fastFallMaxSpeed, player.vy - player.fastFallAccel * dt);
+
+        if (Math.random() < 0.55) {
+          particles.push({
+            x: player.x + (Math.random() - 0.5) * 14,
+            y: player.y + 28,
+            z: player.z + (Math.random() - 0.5) * 14,
+            vx: 0, vy: 90, vz: 0,
+            life: 0.18, maxLife: 0.18,
+            size: 2.5,
+            color: 'rgba(125, 211, 252, 0.7)'
+          });
+        }
+      } else {
+        player.vy -= player.gravity * dt;
+        if (touchingWall && player.wallJumpsLeft > 0 && player.vy < player.wallSlideSpeed) {
+          player.vy = player.wallSlideSpeed;
+        }
+      }
+
+      const prevY = player.y;
+      player.y += player.vy * dt;
+
+      const solidUnder = isFloorSolidAt(player.x, player.z);
+      if (solidUnder && prevY >= -2 && player.y <= 0 && player.vy <= 0) {
+        if (player.isFastFalling && player.vy < -500) {
+          spawnWallJumpParticles(player.x, 4, player.z);
+        }
+        player.y = 0;
+        player.vy = 0;
+        player.onGround = true;
+        player.didWallJump = false;
+        player.wallJumpsLeft = 1;
+        player.isFastFalling = false;
+        player.isCrouching = holdingShift;
+      } else if (!solidUnder && player.y <= 0) {
+        player.onGround = false;
+        player.isCrouching = false;
+        gameState = 'falling';
+      }
+
+      updateHazards(dt);
+    }
+
+    // =========================================================================
+    // 8. AUXILIARES DE DESENHO CURVO PARA PROJEÇÃO OLHO DE PEIXE
+    // =========================================================================
+    function drawCurvedLine3D(x1, y1, z1, x2, y2, z2, strokeStyle, lineWidth = 1.5, steps = 12) {
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const p = project(
+          x1 + (x2 - x1) * t,
+          y1 + (y2 - y1) * t,
+          z1 + (z2 - z1) * t
+        );
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+
+    function drawCurvedQuad3D(p0, p1, p2, p3, fillStyle, strokeStyle = null, lineWidth = 2, steps = 10) {
+      const pts = [];
+      const addEdge = (a, b) => {
+        for (let i = 0; i < steps; i++) {
+          const t = i / steps;
+          pts.push(project(
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t
+          ));
+        }
+      };
+      addEdge(p0, p1);
+      addEdge(p1, p2);
+      addEdge(p2, p3);
+      addEdge(p3, p0);
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+
+      if (fillStyle) {
+        ctx.fillStyle = fillStyle;
+        ctx.fill();
+      }
+      if (strokeStyle) {
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    // =========================================================================
+    // 9. RENDERIZAÇÃO DO CENÁRIO (IMAGEM FIXA PNG OU PLACEHOLDER PROCEDURAL)
+    // =========================================================================
+    // ONDE TROCAR O CENÁRIO:
+    // Preencha ASSET_PATHS.roomBackground no topo do script com o caminho do seu PNG
+    // (ex: 'assets/cenario_laboratorio.png'). Quando preenchido, esta função desenha
+    // a sua imagem estática de fundo e mantém apenas a camada dinâmica dos buracos do chão!
+    function drawCompleteFisheyeRoom() {
+      if (isAssetReady(ASSETS.roomBackground)) {
+        // Desenha a imagem PNG final do cenário ocupando todo o canvas (960x660)
+        drawAnimatedAsset(ASSETS.roomBackground, 0, 0, W, H, elapsedTime);
+      } else {
+        // --- PLACEHOLDER PROCEDURAL DO CENÁRIO (4 PAREDES + TETO + FENDAS) ---
+        ctx.fillStyle = '#0a0d0b';
+        ctx.fillRect(0, 0, W, H);
+
+        // 1. Teto (Y = WALL_H)
+        drawCurvedQuad3D(
+          [-HALF_W, WALL_H, -HALF_D],
+          [ HALF_W, WALL_H, -HALF_D],
+          [ HALF_W, WALL_H,  HALF_D],
+          [-HALF_W, WALL_H,  HALF_D],
+          '#141a14', '#060806', 3, 16
+        );
+
+        const wallColor = '#2c372a';
+
+        // 2. As 4 paredes do cômodo (mesma coloração)
+        drawCurvedQuad3D([-HALF_W, 0, -HALF_D], [-HALF_W, 0,  HALF_D], [-HALF_W, WALL_H,  HALF_D], [-HALF_W, WALL_H, -HALF_D], wallColor, '#141811', 3, 14);
+        drawCurvedQuad3D([-HALF_W, 0, -HALF_D], [ HALF_W, 0, -HALF_D], [ HALF_W, WALL_H, -HALF_D], [-HALF_W, WALL_H, -HALF_D], wallColor, '#141811', 3, 14);
+        drawCurvedQuad3D([-HALF_W, 0,  HALF_D], [ HALF_W, 0,  HALF_D], [ HALF_W, WALL_H,  HALF_D], [-HALF_W, WALL_H,  HALF_D], wallColor, '#141811', 3, 16);
+        drawCurvedQuad3D([ HALF_W, 0, -HALF_D], [ HALF_W, 0,  HALF_D], [ HALF_W, WALL_H,  HALF_D], [ HALF_W, WALL_H, -HALF_D], wallColor, '#141811', 3, 16);
+
+        // 3. Abismo escuro abaixo do chão
+        drawCurvedQuad3D(
+          [-HALF_W, -1, -HALF_D], [ HALF_W, -1, -HALF_D],
+          [ HALF_W, -1,  HALF_D], [-HALF_W, -1,  HALF_D],
+          '#030404', '#000000', 3, 16
+        );
+
+        // 4. Fendas / buracos nas 4 paredes (bem separados verticalmente: y=2..20 e y=38..58)
+        const wallSlots = [
+          { y1: LOW_SLOT.yBot,  y2: LOW_SLOT.yTop,  rim: '#0c4a6e' }, // Fenda baixa (Pular)
+          { y1: HIGH_SLOT.yBot, y2: HIGH_SLOT.yTop, rim: '#9333ea' }  // Fenda alta (Roxo — Agachar)
+        ];
+        for (const sl of wallSlots) {
+          drawCurvedQuad3D([-HALF_W + 0.6, sl.y1, -HALF_D + 12], [-HALF_W + 0.6, sl.y1,  HALF_D - 12], [-HALF_W + 0.6, sl.y2,  HALF_D - 12], [-HALF_W + 0.6, sl.y2, -HALF_D + 12], '#060a0d', sl.rim, 2.2, 12);
+          drawCurvedQuad3D([-HALF_W + 12,  sl.y1, -HALF_D + 0.6], [ HALF_W - 12, sl.y1, -HALF_D + 0.6], [ HALF_W - 12, sl.y2, -HALF_D + 0.6], [-HALF_W + 12,  sl.y2, -HALF_D + 0.6], '#060a0d', sl.rim, 2.2, 12);
+          drawCurvedQuad3D([-HALF_W + 12,  sl.y1,  HALF_D - 0.6], [ HALF_W - 12, sl.y1,  HALF_D - 0.6], [ HALF_W - 12, sl.y2,  HALF_D - 0.6], [-HALF_W + 12,  sl.y2,  HALF_D - 0.6], '#060a0d', sl.rim, 2.2, 12);
+          drawCurvedQuad3D([ HALF_W - 0.6, sl.y1, -HALF_D + 12], [ HALF_W - 0.6, sl.y1,  HALF_D - 12], [ HALF_W - 0.6, sl.y2,  HALF_D - 12], [ HALF_W - 0.6, sl.y2, -HALF_D + 12], '#060a0d', sl.rim, 2.2, 12);
+        }
+
+        // 5. Rodapés e arestas dos cantos
+        const seamCol = '#141710';
+        drawCurvedLine3D(-HALF_W, 1, -HALF_D, -HALF_W, 1,  HALF_D, seamCol, 3, 14);
+        drawCurvedLine3D(-HALF_W, 1, -HALF_D,  HALF_W, 1, -HALF_D, seamCol, 3, 14);
+        drawCurvedLine3D(-HALF_W, 1,  HALF_D,  HALF_W, 1,  HALF_D, seamCol, 3, 14);
+        drawCurvedLine3D( HALF_W, 1, -HALF_D,  HALF_W, 1,  HALF_D, seamCol, 3, 14);
+        drawCurvedLine3D(-HALF_W, WALL_H, -HALF_D, -HALF_W, WALL_H,  HALF_D, '#10130c', 3.5, 14);
+        drawCurvedLine3D(-HALF_W, WALL_H, -HALF_D,  HALF_W, WALL_H, -HALF_D, '#10130c', 3.5, 14);
+        drawCurvedLine3D(-HALF_W, 0, -HALF_D, -HALF_W, WALL_H, -HALF_D, seamCol, 2.8, 12);
+        drawCurvedLine3D(-HALF_W, 0,  HALF_D, -HALF_W, WALL_H,  HALF_D, seamCol, 2.8, 12);
+        drawCurvedLine3D( HALF_W, 0, -HALF_D,  HALF_W, WALL_H, -HALF_D, seamCol, 2.8, 12);
+      }
+
+      // --- CAMADA DINÂMICA DOS QUADRADINHOS DO CHÃO (6x6) ---
+      // Mesmo quando você colocar um PNG de fundo, os buracos e avisos continuam funcionando!
+      const warnBlink = Math.floor(elapsedTime * 10) % 2 === 0;
+      // Desenha pequenos detalhes animados do cenário (se cadastrados em SCENE_ANIMATED_PROPS)
+      for (const prop of SCENE_ANIMATED_PROPS) {
+        if (prop._img && prop._img.complete && prop._img.naturalWidth > 0) {
+          drawAnimatedAsset(
+            { img: prop._img, frames: Math.max(1, prop.frames || 1), fps: prop.fps || 8 },
+            prop.x, prop.y, prop.w, prop.h, elapsedTime
+          );
+        }
+      }
+
+      const usingBgPng = isAssetReady(ASSETS.roomBackground);
+
+      for (const t of floorTiles) {
+        if (t.state === 'gone') {
+          // Buraco completamente escuro SEM contorno ao redor
+          if (usingBgPng) {
+            drawCurvedQuad3D(
+              [t.xMin, 0, t.zMin], [t.xMax, 0, t.zMin],
+              [t.xMax, 0, t.zMax], [t.xMin, 0, t.zMax],
+              '#040505', null, 0, 6
+            );
+          }
+          continue;
+        }
+
+        // Se estiver usando PNG de fundo e o bloco estiver sólido, deixa aparecer o piso original da foto
+        if (usingBgPng && t.state === 'solid') continue;
+
+        if (t.state === 'falling' || t.state === 'rising') {
+          // 1º: Apaga o azulejo da foto desenhando o buraco vazio (SEM contorno!) em y = 0
+          if (usingBgPng) {
+            drawCurvedQuad3D(
+              [t.xMin, 0, t.zMin], [t.xMax, 0, t.zMin],
+              [t.xMax, 0, t.zMax], [t.xMin, 0, t.zMax],
+              '#040505', null, 0, 6
+            );
+          }
+          // 2º: Desenha o bloco caindo/subindo recortado dentro do buraco para não vazar nos vizinhos
+          ctx.save();
+          drawCurvedQuad3D(
+            [t.xMin, 0, t.zMin], [t.xMax, 0, t.zMin],
+            [t.xMax, 0, t.zMax], [t.xMin, 0, t.zMax],
+            null, null, 0, 6
+          );
+          ctx.clip();
+          const dropFill = t.state === 'rising' ? '#3a4236' : '#2a2a24';
+          drawCurvedQuad3D(
+            [t.xMin, t.dropY, t.zMin], [t.xMax, t.dropY, t.zMin],
+            [t.xMax, t.dropY, t.zMax], [t.xMin, t.dropY, t.zMax],
+            dropFill, null, 0, 6
+          );
+          ctx.restore();
+          continue;
+        }
+
+        const isEven = (t.gx + t.gz) % 2 === 0;
+        let fill = isEven ? '#2f2922' : '#27221c';
+        let stroke = usingBgPng ? null : '#120f0c';
+        let y = 0;
+
+        if (t.state === 'warning') {
+          fill = usingBgPng
+            ? (warnBlink ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.06)')
+            : (warnBlink ? '#4d4439' : '#332d25');
+          stroke = usingBgPng ? null : (warnBlink ? '#6b6052' : '#1a1612');
+          y = Math.sin(elapsedTime * 45) * 1.6;
+        }
+
+        drawCurvedQuad3D(
+          [t.xMin, y, t.zMin], [t.xMax, y, t.zMin],
+          [t.xMax, y, t.zMax], [t.xMin, y, t.zMax],
+          fill, stroke, 1.5, 6
+        );
+      }
+    }
+
+    function drawWarningArrows() {
+      const blink = Math.floor(elapsedTime * 14) % 2 === 0;
+      if (!blink) return;
+
+      for (const h of hazards) {
+        if (h.delayTimer > 0 || h.active) continue;
+
+        const color = h.type === 'high' ? '#c084fc' : '#38bdf8';
+        const ay = (h.yBot + h.yTop) * 0.5;
+
+        if (h.axis === 'x') {
+          const edgeX = h.dir === 1 ? -HALF_W + 24 : HALF_W - 24;
+          for (let z = -HALF_D + 60; z <= HALF_D - 60; z += 95) {
+            const pTip = project(edgeX + h.dir * 24, ay, z);
+            const pA = project(edgeX - h.dir * 6, ay, z - 16);
+            const pB = project(edgeX - h.dir * 6, ay, z + 16);
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pTip.x, pTip.y);
+            ctx.lineTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else {
+          const edgeZ = h.dir === 1 ? -HALF_D + 24 : HALF_D - 24;
+          for (let x = -HALF_W + 60; x <= HALF_W - 60; x += 95) {
+            const pTip = project(x, ay, edgeZ + h.dir * 24);
+            const pA = project(x - 16, ay, edgeZ - h.dir * 6);
+            const pB = project(x + 16, ay, edgeZ - h.dir * 6);
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pTip.x, pTip.y);
+            ctx.lineTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 10. RENDERIZAÇÃO DOS OBSTÁCULOS (APENAS RAIOS DE ELETRICIDADE AZULADOS)
+    // =========================================================================
+    // ONDE TROCAR O OBSTÁCULO:
+    // Preencha ASSET_PATHS.electricArc no topo do script para desenhar um PNG
+    // de raio elétrico esticado entre as duas pontas metálicas.
+    function drawElectricHazard(h, minC, maxC) {
+      const yMid = (h.yBot + h.yTop) * 0.5;
+      const isHigh = (h.type === 'high');
+      const span = maxC - minC;
+      const electrodeLen = 34;
+      const arcStart = minC + electrodeLen;
+      const arcEnd   = maxC - electrodeLen;
+
+      // Paleta separada: AZUL para baixo (pular), ROXO para alto (agachar / wall jump)
+      const mainColor   = isHigh ? '#c084fc' : '#38bdf8';
+      const outerGlow   = isHigh ? 'rgba(168, 85, 247, 0.48)' : 'rgba(14, 165, 233, 0.45)';
+      const tipGlow     = isHigh ? 'rgba(192, 132, 252, 0.92)' : 'rgba(56, 189, 248, 0.90)';
+      const floorGlow   = isHigh ? 'rgba(168, 85, 247, 0.22)' : 'rgba(56, 189, 248, 0.34)';
+
+      const ptAt = (c, y, off = 0) => (
+        h.axis === 'z'
+          ? project(c, y, h.pos + off)
+          : project(h.pos + off, y, c)
+      );
+
+      // 1. Soquetes escuros nas duas paredes onde os eletrodos saem
+      const drawWallPort = (cWall) => {
+        const p = ptAt(cWall, yMid);
+        const r = Math.max(7, 13 * p.scale);
+        ctx.save();
+        ctx.fillStyle = '#05080a';
+        ctx.strokeStyle = mainColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, r * 0.85, r * 1.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // Só desenha os soquetes extras se NÃO estiver usando a imagem Sala.jpeg (que já tem os buracos!)
+      if (!isAssetReady(ASSETS.roomBackground)) {
+        drawWallPort(minC);
+        drawWallPort(maxC);
+      }
+
+      // 2. Reflexo projetado no chão
+      ctx.save();
+      ctx.strokeStyle = floorGlow;
+      ctx.lineWidth = isHigh ? 8 : 13;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const c = minC + (span * i) / 12;
+        const gp = ptAt(c, 1.0);
+        if (i === 0) ctx.moveTo(gp.x, gp.y);
+        else ctx.lineTo(gp.x, gp.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 3. Pontas metálicas (eletrodos de aço) saindo das duas paredes
+      const drawMetalElectrode = (cBase, cTip) => {
+        const p0 = ptAt(cBase, yMid);
+        const pMid = ptAt(cBase + (cTip - cBase) * 0.55, yMid);
+        const pTip = ptAt(cTip, yMid);
+        const s = (p0.scale + pTip.scale) * 0.5;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = Math.max(8, 13 * s);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(pMid.x, pMid.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = Math.max(5, 9 * s);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(pMid.x, pMid.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = Math.max(4, 6.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(pMid.x, pMid.y);
+        ctx.lineTo(pTip.x, pTip.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = Math.max(2, 3.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(pMid.x, pMid.y);
+        ctx.lineTo(pTip.x, pTip.y);
+        ctx.stroke();
+
+        // Halo de descarga na ponta metálica
+        const r = Math.max(6, 13 * pTip.scale);
+        const grad = ctx.createRadialGradient(pTip.x, pTip.y, 1, pTip.x, pTip.y, r);
+        grad.addColorStop(0.0, '#ffffff');
+        grad.addColorStop(0.45, tipGlow);
+        grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(pTip.x, pTip.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
+      drawMetalElectrode(minC, arcStart);
+      drawMetalElectrode(maxC, arcEnd);
+
+      // 4. Imagem PNG própria para cada raio (electricArcLow ou electricArcHigh) com suporte a spritesheet!
+      const chosenArcAsset = isHigh ? ASSETS.electricArcHigh : ASSETS.electricArcLow;
+      if (isAssetReady(chosenArcAsset)) {
+        const pA = ptAt(arcStart, yMid);
+        const pB = ptAt(arcEnd, yMid);
+        const dx = pB.x - pA.x;
+        const dy = pB.y - pA.y;
+        const distPx = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx);
+        const thicknessPx = 34 * ((pA.scale + pB.scale) * 0.5);
+
+        ctx.save();
+        ctx.translate(pA.x, pA.y);
+        ctx.rotate(angle);
+        drawAnimatedAsset(chosenArcAsset, 0, -thicknessPx * 0.5, distPx, thicknessPx, elapsedTime);
+        ctx.restore();
+        return;
+      }
+
+      // Placeholder procedural do arco elétrico (AZUL embaixo, ROXO em cima)
+      const segments = 20;
+      const jitterTick = Math.floor(elapsedTime * 28);
+      const ptsMain = [];
+      const ptsSecondary = [];
+
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const c = arcStart + (arcEnd - arcStart) * t;
+        const envelope = Math.sin(t * Math.PI);
+
+        const n1 = Math.sin(i * 12.7 + jitterTick * 3.1 + h.pos * 0.1) * Math.cos(i * 5.3 - jitterTick * 2.3);
+        const n2 = Math.cos(i * 9.1 - jitterTick * 4.7 + h.pos * 0.07);
+        ptsMain.push(ptAt(c, yMid + n1 * 11 * envelope, n2 * 8 * envelope));
+
+        const s1 = Math.cos(i * 15.3 + jitterTick * 5.1) * 8 * envelope;
+        const s2 = Math.sin(i * 8.7 - jitterTick * 3.9) * 7 * envelope;
+        ptsSecondary.push(ptAt(c, yMid + s1, s2));
+      }
+
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      ctx.strokeStyle = outerGlow;
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ptsMain.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ptsSecondary.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ptsMain.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ptsMain.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 11. RENDERIZAÇÃO DO PLAYER (SPRITE PNG OU PLACEHOLDER DO RATINHO AMPLIADO)
+    // =========================================================================
+    // ONDE TROCAR O PLAYER:
+    // Preencha ASSET_PATHS.playerStand, playerCrouch e playerJump no topo do script!
+    function drawPlayerPlaceholder() {
+      // Sombra no chão abaixo do ratinho
+      if (isFloorSolidAt(player.x, player.z) && player.y >= 0) {
+        const sh = project(player.x, 1, player.z);
+        const shrink = Math.max(0.45, 1 - player.y / 210);
+        const crouchBoost = player.isCrouching ? 1.18 : 1.0;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(
+          sh.x, sh.y,
+          28 * sh.scale * shrink * crouchBoost,
+          16 * sh.scale * shrink * crouchBoost,
+          0, 0, Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      const bob = (player.onGround && player.isMoving)
+        ? Math.abs(Math.sin(player.animTime)) * (player.isCrouching ? 1.8 : 4.5)
+        : 0;
+      const feet = project(player.x, player.y + bob, player.z);
+      // Escala ampliada (1.28) para destacar melhor a altura do ratinho frente aos raios!
+      const s = feet.scale * 1.28;
+
+      ctx.save();
+      ctx.translate(feet.x, feet.y);
+      ctx.scale(player.facing * s, s);
+
+      // Animação sutil de "respiração" (squash & stretch) quando está parado no chão (Idle)
+      if (player.onGround && !player.isMoving) {
+        const breath = Math.sin(elapsedTime * 4.2) * 0.045;
+        ctx.scale(1 + breath * 0.6, 1 - breath);
+      }
+
+      if (player.isFastFalling) {
+        ctx.scale(0.88, 1.16);
+      }
+
+      // Escolhe o sprite/spritesheet PNG correspondente configurado em ASSET_CONFIG
+      let chosenSprite = ASSETS.playerIdle;
+      if (player.isCrouching && isAssetReady(ASSETS.playerCrouch)) {
+        chosenSprite = ASSETS.playerCrouch;
+      } else if (!player.onGround && isAssetReady(ASSETS.playerJump)) {
+        chosenSprite = ASSETS.playerJump;
+      } else if (player.isMoving && isAssetReady(ASSETS.playerRun)) {
+        chosenSprite = ASSETS.playerRun;
+      }
+
+      if (isAssetReady(chosenSprite)) {
+        const drawW = player.isCrouching ? 54 : 46;
+        const drawH = player.isCrouching ? 30 : 58;
+        drawAnimatedAsset(chosenSprite, -drawW * 0.5, -drawH, drawW, drawH, elapsedTime);
+        ctx.restore();
+        return;
+      }
+
+      // --- PLACEHOLDER PROCEDURAL DO RATINHO (2 ORELHAS + FOCINHO) ---
+      if (player.isCrouching) {
+        ctx.fillStyle = '#090d0b';
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.arc(9, -17, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 16, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(12, -15);
+        ctx.lineTo(23, -10);
+        ctx.lineTo(13, -5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.arc(23, -10, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#090d0b';
+        ctx.beginPath();
+        ctx.arc(3, -19, 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(11, -12, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#090d0b';
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.arc(7, -37, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(0, -19, 13, 19, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(9, -31);
+        ctx.lineTo(21, -26);
+        ctx.lineTo(10, -21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.arc(21, -26, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#090d0b';
+        ctx.beginPath();
+        ctx.arc(-2, -39, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(7, -28, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        const pt = project(p.x, Math.max(0, p.y), p.z);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(pt.x - p.size * 0.5, pt.y - p.size * 0.5, p.size, p.size);
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 12. ILUMINAÇÃO DINÂMICA DOS RAIOS ELÉTRICOS E VINHETA OLHO DE PEIXE
+    // =========================================================================
+    function drawDynamicRoomLighting() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const h of hazards) {
+        if (!h.active) continue;
+
+        const yMid = (h.yBot + h.yTop) * 0.5;
+        const halfSpan = h.axis === 'z' ? HALF_W : HALF_D;
+        const flicker = 0.85 + Math.random() * 0.3;
+
+        for (const frac of [-0.62, 0, 0.62]) {
+          const coord = halfSpan * frac;
+          const p = h.axis === 'z'
+            ? project(coord, yMid, h.pos)
+            : project(h.pos, yMid, coord);
+
+          const radius = 260 * p.scale;
+          const isHigh = (h.type === 'high');
+          const grad = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, radius);
+          if (isHigh) {
+            grad.addColorStop(0.0, `rgba(192, 132, 252, ${0.32 * flicker})`);
+            grad.addColorStop(0.45, `rgba(147, 51, 234, ${0.15 * flicker})`);
+          } else {
+            grad.addColorStop(0.0, `rgba(56, 189, 248, ${0.30 * flicker})`);
+            grad.addColorStop(0.45, `rgba(14, 165, 233, ${0.14 * flicker})`);
+          }
+          grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Grade visual de calibração (aperte 'C' para ligar/desligar):
+     * Mostra exatamente onde o código está projetando os 6x6 quadrados do chão
+     * e as 2 fendas (azul e roxa) por cima de Sala.jpeg.
+     */
+    function drawCalibrationOverlay() {
+      ctx.save();
+      // Grade 6x6 do chão em ciano
+      for (let i = 0; i <= GRID_N; i++) {
+        const x = -HALF_W + i * TILE_W;
+        const z = -HALF_D + i * TILE_D;
+        drawCurvedLine3D(x, 0.5, -HALF_D, x, 0.5, HALF_D, 'rgba(34, 211, 238, 0.8)', 1.5, 14);
+        drawCurvedLine3D(-HALF_W, 0.5, z, HALF_W, 0.5, z, 'rgba(34, 211, 238, 0.8)', 1.5, 14);
+      }
+      // Linhas das fendas baixa (azul) e alta (roxa) nas paredes do fundo
+      for (const y of [LOW_SLOT.yBot, LOW_SLOT.yTop]) {
+        drawCurvedLine3D(-HALF_W, y, -HALF_D, -HALF_W, y, HALF_D, 'rgba(56, 189, 248, 0.9)', 1.8, 12);
+        drawCurvedLine3D(-HALF_W, y, -HALF_D,  HALF_W, y, -HALF_D, 'rgba(56, 189, 248, 0.9)', 1.8, 12);
+      }
+      for (const y of [HIGH_SLOT.yBot, HIGH_SLOT.yTop]) {
+        drawCurvedLine3D(-HALF_W, y, -HALF_D, -HALF_W, y, HALF_D, 'rgba(192, 132, 252, 0.9)', 1.8, 12);
+        drawCurvedLine3D(-HALF_W, y, -HALF_D,  HALF_W, y, -HALF_D, 'rgba(192, 132, 252, 0.9)', 1.8, 12);
+      }
+      ctx.restore();
+    }
+
+    function drawFisheyeVignette() {
+      const grad = ctx.createRadialGradient(W / 2, H / 2, H * 0.50, W / 2, H / 2, W * 0.64);
+      grad.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(0.78, 'rgba(0, 0, 0, 0.16)');
+      grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.55)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // =========================================================================
+    // 13. PIPELINE DE RENDERIZAÇÃO E LOOP PRINCIPAL
+    // =========================================================================
+    function render() {
+      ctx.save();
+      ctx.clearRect(0, 0, W, H);
+
+      if (screenShake > 0) {
+        ctx.translate(
+          (Math.random() - 0.5) * screenShake,
+          (Math.random() - 0.5) * screenShake
+        );
+      }
+
+      drawCompleteFisheyeRoom();
+      drawWarningArrows();
+
+      const playerDepth = project(player.x, player.y, player.z).depth;
+      const behind = [];
+      const front = [];
+
+      for (const h of hazards) {
+        if (!h.active) continue;
+
+        const playerAbove = h.type === 'low'
+          ? (player.y >= h.yTop - 2)
+          : (player.didWallJump && player.y >= h.yTop - 2);
+        const playerUnder = h.type === 'high' && player.isCrouching;
+
+        const halfSpan = h.axis === 'z' ? HALF_W : HALF_D;
+        const barCenterDepth = h.axis === 'z'
+          ? project(0, h.yBot, h.pos).depth
+          : project(h.pos, h.yBot, 0).depth;
+
+        const item = {
+          depth: barCenterDepth,
+          draw: () => drawElectricHazard(h, -halfSpan, halfSpan)
+        };
+
+        if (playerUnder) {
+          front.push(item);
+        } else if (playerAbove) {
+          behind.push(item);
+        } else if (barCenterDepth > playerDepth) {
+          behind.push(item);
+        } else {
+          front.push(item);
+        }
+      }
+
+      behind.sort((a, b) => b.depth - a.depth);
+      front.sort((a, b) => b.depth - a.depth);
+
+      for (const item of behind) item.draw();
+      if (gameState !== 'gameover') drawPlayerPlaceholder();
+      for (const item of front) item.draw();
+
+      drawParticles();
+      drawDynamicRoomLighting();
+      drawFisheyeVignette();
+      if (showCalibrationGrid) drawCalibrationOverlay();
+
+      ctx.restore();
+    }
+
+    fetchLeaderboard().then(renderLeaderboard);
+    resetGame();
+
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
